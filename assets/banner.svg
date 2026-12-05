@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 310" width="100%" height="310" role="img" aria-label="ENICar MCP Code Reviewer — Oussama Mejri, ENICarthage">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#090d16"/>
+      <stop offset="55%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#132a46"/>
+    </linearGradient>
+    <linearGradient id="barGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="50%" stop-color="#34d399"/>
+      <stop offset="100%" stop-color="#a78bfa"/>
+    </linearGradient>
+    <linearGradient id="cardBg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1e293b" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#0f172a" stop-opacity="0.95"/>
+    </linearGradient>
+    <pattern id="grid" width="36" height="36" patternUnits="userSpaceOnUse">
+      <path d="M 36 0 L 0 0 0 36" fill="none" stroke="#38bdf8" stroke-opacity="0.06" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <rect width="1200" height="310" rx="18" fill="url(#bgGrad)"/>
+  <rect width="1200" height="310" rx="18" fill="url(#grid)"/>
+
+  <circle cx="1050" cy="65" r="145" fill="#38bdf8" fill-opacity="0.08"/>
+  <circle cx="170" cy="260" r="120" fill="#a78bfa" fill-opacity="0.06"/>
+
+  <rect x="48" y="36" width="110" height="4" rx="2" fill="url(#barGrad)"/>
+
+  <text x="48" y="84" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="36" font-weight="800" fill="#f8fafc" letter-spacing="-0.5">
+    ENICar MCP Code Reviewer
+  </text>
+  <text x="48" y="118" font-family="Segoe UI, Inter, system-ui, sans-serif" font-size="16.5" fill="#94a3b8">
+    LangGraph Multi-Agent PR Reviewer · Custom MCP Server · FastAPI HMAC Webhooks · 30-Case Eval Suite
+  </text>
+
+  <!-- Review Workflow Cards -->
+  <g transform="translate(48, 148)">
+    <rect x="0" y="0" width="166" height="68" rx="10" fill="url(#cardBg)" stroke="#38bdf8" stroke-opacity="0.5"/>
+    <text x="16" y="27" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#38bdf8">1. Fetch &amp; Plan</text>
+    <text x="16" y="48" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#cbd5e1">Numbered PR Diff</text>
+
+    <path d="M 174 34 L 196 34" stroke="#38bdf8" stroke-width="2" stroke-linecap="round"/>
+    <polygon points="194,29 204,34 194,39" fill="#38bdf8"/>
+
+    <rect x="210" y="0" width="182" height="68" rx="10" fill="url(#cardBg)" stroke="#34d399" stroke-opacity="0.5"/>
+    <text x="226" y="27" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#34d399">2. Parallel Review</text>
+    <text x="226" y="48" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#cbd5e1">Security + Test Runner</text>
+
+    <path d="M 400 34 L 422 34" stroke="#34d399" stroke-width="2" stroke-linecap="round"/>
+    <polygon points="420,29 430,34 420,39" fill="#34d399"/>
+
+    <rect x="436" y="0" width="174" height="68" rx="10" fill="url(#cardBg)" stroke="#a78bfa" stroke-opacity="0.5"/>
+    <text x="452" y="27" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#a78bfa">3. Human Gate</text>
+    <text x="452" y="48" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#cbd5e1">LangGraph Interrupt</text>
+
+    <path d="M 618 34 L 640 34" stroke="#a78bfa" stroke-width="2" stroke-linecap="round"/>
+    <polygon points="638,29 648,34 638,39" fill="#a78bfa"/>
+
+    <rect x="654" y="0" width="174" height="68" rx="10" fill="url(#cardBg)" stroke="#fbbf24" stroke-opacity="0.5"/>
+    <text x="670" y="27" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#fbbf24">4. GitHub &amp; MCP</text>
+    <text x="670" y="48" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#cbd5e1">Inline PR Comments</text>
+  </g>
+
+  <!-- Author Badge -->
+  <g transform="translate(940, 148)">
+    <rect x="0" y="0" width="212" height="68" rx="10" fill="#0f172a" fill-opacity="0.9" stroke="#38bdf8" stroke-opacity="0.4"/>
+    <text x="16" y="27" font-family="Segoe UI, sans-serif" font-size="13.5" font-weight="700" fill="#f8fafc">Oussama Mejri</text>
+    <text x="16" y="48" font-family="Segoe UI, sans-serif" font-size="11.5" fill="#38bdf8">Étudiant à l'ENICarthage</text>
+  </g>
+
+  <text x="48" y="272" font-family="Segoe UI, sans-serif" font-size="12" fill="#64748b">
+    MIT License · Python 3.11+ · LangGraph + MCP SDK + FastAPI · github.com/oussama-mejri007/enicar-mcp-code-reviewer
+  </text>
+</svg>
