@@ -54,7 +54,7 @@ flowchart LR
 |---|---|
 | `src/review_agent/mcp_server.py` | MCP server (Python MCP SDK) exposing `get_pr_diff`, `read_file`, `run_tests`, and `post_review_comment` over stdio or streamable HTTP (`:8765`). |
 | `src/review_agent/graph.py` | LangGraph workflow: `fetch_diff` → `planner` → parallel `security_reviewer` & `test_runner` → `summarizer` → `human_approval` interrupt → `post_review`. |
-| `src/review_agent/llm.py` | Explicit tool-calling loop supporting **Groq** (`GROQ_API_KEY`, default `llama-3.3-70b-versatile`) and optional **Anthropic Claude** (`ANTHROPIC_API_KEY`), with Pydantic `submit_result` validation and token/cost tracking. |
+| `src/review_agent/llm.py` | Explicit tool-calling loop supporting **Groq** (`GROQ_API_KEY`, default `openai/gpt-oss-120b`) and optional **Anthropic Claude** (`ANTHROPIC_API_KEY`), with Pydantic `submit_result` validation and token/cost tracking. |
 | `src/review_agent/server.py` | FastAPI webhook service verifying `X-Hub-Signature-256`, running background reviews with SQLite LangGraph checkpointing, and exposing admin endpoints (`/reviews`, `/reviews/{id}/decision`). |
 | `src/review_agent/diff.py` | Unified diff parser that prefixes lines with new-file line numbers for accurate inline GitHub comments. |
 | `src/review_agent/workspace.py` | GitHub REST client & local workspace abstraction, separating inline hunk comments from body comments. |
