@@ -124,6 +124,59 @@ def _stringify(result: Any) -> str:
     return text[:MAX_TOOL_RESULT_CHARS]
 
 
+def _inline_json_schema(schema: dict[str, Any]) -> dict[str, Any]:
+    """Resolve local `#/$defs/...` references inline for OpenAI-compatible tool validators."""
+    defs = schema.get("$defs") or {}
+
+    def _resolve(node: Any) -> Any:
+        if isinstance(node, list):
+            return [_resolve(item) for item in node]
+        if not isinstance(node, dict):
+            return node
+        if "$ref" in node:
+            ref = node["$ref"]
+            name = ref.rsplit("/", 1)[-1]
+            if name in defs:
+                merged = {k: v for k, v in node.items() if k != "$ref"}
+                return _resolve({**defs[name], **merged})
+        return {k: _resolve(v) for k, v in node.items() if k != "$defs"}
+
+    return _resolve(schema)
+
+
+def _recover_failed_tool_call(response: httpx.Response) -> SimpleNamespace | None:
+    """Extract a failed tool call payload from Groq's `tool_use_failed` 400 error."""
+    try:
+        err = response.json().get("error") or {}
+    except ValueError:
+        return None
+    if err.get("code") != "tool_use_failed":
+        return None
+    failed_gen = err.get("failed_generation")
+    if not isinstance(failed_gen, str):
+        return None
+    try:
+        parsed = json.loads(failed_gen)
+    except json.JSONDecodeError:
+        return None
+    name = parsed.get("name")
+    args = parsed.get("arguments")
+    if not isinstance(name, str):
+        return None
+    if isinstance(args, str):
+        try:
+            args = json.loads(args)
+        except json.JSONDecodeError:
+            args = {}
+    if not isinstance(args, dict):
+        args = {}
+    return SimpleNamespace(
+        content=[SimpleNamespace(type="tool_use", id="call_recovered_0", name=name, input=args)],
+        stop_reason="tool_use",
+        usage=SimpleNamespace(input_tokens=0, output_tokens=0),
+    )
+
+
 def _to_openai_messages(system: str, messages: list[dict]) -> list[dict[str, Any]]:
     """Convert Anthropic-style messages (including tool_use/tool_result blocks) to OpenAI format."""
     converted: list[dict[str, Any]] = []
@@ -209,7 +262,7 @@ class GroqClient:
                 "function": {
                     "name": t["name"],
                     "description": t.get("description", ""),
-                    "parameters": t["input_schema"],
+                    "parameters": _inline_json_schema(t["input_schema"]),
                 },
             }
             for t in tools
@@ -234,6 +287,10 @@ class GroqClient:
         if response.status_code in (429, 500, 502, 503, 504):
             response.raise_for_status()
         if response.is_error:
+            if recovered := _recover_failed_tool_call(response):
+                return recovered
+            if response.status_code == 400 and "tool_use_failed" in response.text:
+                raise AgentLoopError(f"Groq tool call failed: {response.text}")
             hint = ""
             if response.status_code == 404:
                 try:

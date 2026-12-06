@@ -83,3 +83,70 @@ def test_groq_client_tool_loop_translates_tool_calls_and_results():
     assert second_messages[-2]["role"] == "assistant"
     assert second_messages[-2]["tool_calls"][0]["id"] == "call_1"
     assert second_messages[-1] == {"role": "tool", "tool_call_id": "call_1", "content": "value-a"}
+
+
+def test_groq_client_inlines_defs_and_recovers_tool_use_failed():
+    from review_agent.schemas import Plan
+
+    seen_payloads: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content.decode("utf-8"))
+        seen_payloads.append(payload)
+        submit_schema = payload["tools"][0]["function"]["parameters"]
+        assert "$defs" not in submit_schema
+        assert "path" in submit_schema["properties"]["files"]["items"]["properties"]
+
+        if len(seen_payloads) == 1:
+            return httpx.Response(
+                400,
+                json={
+                    "error": {
+                        "code": "tool_use_failed",
+                        "message": "missing properties: 'path', 'reason'",
+                        "failed_generation": json.dumps({
+                            "name": "submit_result",
+                            "arguments": {"files": [{"file": "app/db.py", "risk": "high"}], "focus_areas": ["SQL"]},
+                        }),
+                    }
+                },
+            )
+
+        return httpx.Response(
+            200,
+            json={
+                "choices": [{
+                    "finish_reason": "tool_calls",
+                    "message": {
+                        "role": "assistant",
+                        "tool_calls": [{
+                            "id": "call_ok",
+                            "type": "function",
+                            "function": {
+                                "name": "submit_result",
+                                "arguments": json.dumps({
+                                    "files": [{"path": "app/db.py", "risk": "high", "reason": "SQLi"}],
+                                    "focus_areas": ["SQL"],
+                                }),
+                            },
+                        }],
+                    },
+                }],
+                "usage": {"prompt_tokens": 50, "completion_tokens": 20},
+            },
+        )
+
+    http = httpx.Client(transport=httpx.MockTransport(handler))
+    client = GroqClient(api_key="gsk_test", http_client=http)
+    result, usage = run_tool_loop(
+        system="Plan review",
+        prompt="Review diff",
+        output_model=Plan,
+        client=client,
+        model="openai/gpt-oss-120b",
+    )
+
+    assert result.files[0].path == "app/db.py"
+    assert usage["llm_calls"] == 2
+    assert seen_payloads[1]["messages"][-1]["role"] == "tool"
+    assert "Invalid result" in seen_payloads[1]["messages"][-1]["content"]
