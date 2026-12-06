@@ -21,11 +21,9 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
-import anthropic
-
 from evals.cases import CASES, Case
 from review_agent.graph import Deps, build_graph
-from review_agent.llm import DEFAULT_MODEL, cost_usd
+from review_agent.llm import DEFAULT_MODEL, cost_usd, create_llm_client
 from review_agent.workspace import LocalWorkspace
 
 LINE_TOLERANCE = 2
@@ -133,7 +131,7 @@ def main() -> None:
     args = parser.parse_args()
 
     cases = [c for c in CASES if not args.only or c.id in args.only][: args.limit]
-    client = anthropic.Anthropic()
+    client = create_llm_client()
     with ThreadPoolExecutor(max_workers=args.concurrency) as pool:
         results = list(pool.map(lambda c: run_case(c, client, args.model), cases))
 

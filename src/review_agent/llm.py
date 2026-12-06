@@ -1,9 +1,8 @@
-"""A small, explicit Claude tool-calling loop.
+"""Explicit tool-calling loop supporting Groq (OpenAI-compatible) and Anthropic Claude.
 
 Each agent gets a set of tools plus a special `submit_result` tool whose input
-schema is the agent's Pydantic output model. `tool_choice={"type": "any"}`
-forces Claude to call *some* tool every turn, so the loop always ends with a
-validated, typed result (or an error that LangGraph's retry policy catches).
+schema is the agent's Pydantic output model. Forced tool calling ensures every
+turn invokes a tool until `submit_result` returns validated, typed output.
 """
 
 from __future__ import annotations
@@ -12,23 +11,49 @@ import json
 import os
 from collections.abc import Callable
 from dataclasses import dataclass
+from types import SimpleNamespace
 from typing import Any, TypeVar
 
 import anthropic
+import httpx
 from pydantic import BaseModel, ValidationError
 
-DEFAULT_MODEL = os.environ.get("REVIEW_MODEL", "claude-sonnet-5-5")
+DEFAULT_GROQ_BASE_URL = "https://api.groq.com/openai/v1"
+DEFAULT_GROQ_MODEL = "llama-3.3-70b-versatile"
+DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-4-5"
+
 SUBMIT_TOOL = "submit_result"
 MAX_TOOL_RESULT_CHARS = 20_000
 
-# USD per million tokens (input, output). Verify against https://docs.claude.com pricing before
-# publishing cost numbers, or override with REVIEW_PRICE_PER_MTOK="input,output".
+# USD per million tokens (input, output). Override with REVIEW_PRICE_PER_MTOK="input,output".
 PRICES_PER_MTOK: dict[str, tuple[float, float]] = {
     "claude-haiku-4-5-20251001": (1.0, 5.0),
     "claude-sonnet-4-5": (3.0, 15.0),
+    "llama-3.3-70b-versatile": (0.59, 0.79),
+    "llama-3.1-8b-instant": (0.05, 0.08),
 }
 
 T = TypeVar("T", bound=BaseModel)
+
+
+def _use_anthropic() -> bool:
+    provider = os.environ.get("LLM_PROVIDER", "").strip().lower()
+    if provider == "anthropic":
+        return True
+    if provider == "groq":
+        return False
+    if os.environ.get("GROQ_API_KEY"):
+        return False
+    return bool(os.environ.get("ANTHROPIC_API_KEY"))
+
+
+def get_default_model() -> str:
+    if env_model := os.environ.get("REVIEW_MODEL"):
+        return env_model
+    return DEFAULT_ANTHROPIC_MODEL if _use_anthropic() else DEFAULT_GROQ_MODEL
+
+
+DEFAULT_MODEL = get_default_model()
 
 
 class AgentLoopError(RuntimeError):
@@ -79,6 +104,157 @@ def _stringify(result: Any) -> str:
     return text[:MAX_TOOL_RESULT_CHARS]
 
 
+def _to_openai_messages(system: str, messages: list[dict]) -> list[dict[str, Any]]:
+    """Convert Anthropic-style messages (including tool_use/tool_result blocks) to OpenAI format."""
+    converted: list[dict[str, Any]] = []
+    if system:
+        converted.append({"role": "system", "content": system})
+
+    for msg in messages:
+        role = msg["role"]
+        content = msg["content"]
+        if isinstance(content, str):
+            converted.append({"role": role, "content": content})
+            continue
+
+        if role == "assistant" and isinstance(content, list):
+            tool_calls = []
+            text_parts = []
+            for block in content:
+                btype = block.get("type") if isinstance(block, dict) else getattr(block, "type", None)
+                if btype == "tool_use":
+                    bid = block["id"] if isinstance(block, dict) else block.id
+                    bname = block["name"] if isinstance(block, dict) else block.name
+                    binput = block["input"] if isinstance(block, dict) else block.input
+                    tool_calls.append({
+                        "id": bid,
+                        "type": "function",
+                        "function": {"name": bname, "arguments": json.dumps(binput)},
+                    })
+                elif btype == "text":
+                    btext = block["text"] if isinstance(block, dict) else getattr(block, "text", "")
+                    if btext:
+                        text_parts.append(btext)
+            entry: dict[str, Any] = {"role": "assistant", "content": "\n".join(text_parts) or None}
+            if tool_calls:
+                entry["tool_calls"] = tool_calls
+            converted.append(entry)
+            continue
+
+        if role == "user" and isinstance(content, list):
+            for block in content:
+                if isinstance(block, dict) and block.get("type") == "tool_result":
+                    converted.append({
+                        "role": "tool",
+                        "tool_call_id": block["tool_use_id"],
+                        "content": str(block.get("content", "")),
+                    })
+            continue
+
+        converted.append({"role": role, "content": str(content)})
+
+    return converted
+
+
+class GroqClient:
+    """Adapter exposing Anthropic's `.messages.create()` interface over Groq's Chat Completions API."""
+
+    def __init__(
+        self,
+        api_key: str | None = None,
+        base_url: str | None = None,
+        http_client: httpx.Client | None = None,
+    ) -> None:
+        self.api_key = api_key if api_key is not None else os.environ.get("GROQ_API_KEY", "")
+        self.base_url = (base_url or os.environ.get("GROQ_BASE_URL") or DEFAULT_GROQ_BASE_URL).rstrip("/")
+        self._http = http_client or httpx.Client(timeout=60.0)
+        self.messages = SimpleNamespace(create=self._create)
+
+    def _create(
+        self,
+        *,
+        model: str,
+        max_tokens: int,
+        system: str,
+        messages: list[dict],
+        tools: list[dict],
+        tool_choice: dict | str | None = None,
+    ) -> SimpleNamespace:
+        if not self.api_key:
+            raise RuntimeError("GROQ_API_KEY is not set. Add it to .env or export it in your shell.")
+
+        openai_tools = [
+            {
+                "type": "function",
+                "function": {
+                    "name": t["name"],
+                    "description": t.get("description", ""),
+                    "parameters": t["input_schema"],
+                },
+            }
+            for t in tools
+        ]
+        payload: dict[str, Any] = {
+            "model": model,
+            "max_tokens": max_tokens,
+            "messages": _to_openai_messages(system, messages),
+            "tools": openai_tools,
+            "tool_choice": "required" if tool_choice else "auto",
+            "temperature": 0.1,
+        }
+
+        response = self._http.post(
+            f"{self.base_url}/chat/completions",
+            headers={
+                "Authorization": f"Bearer {self.api_key}",
+                "Content-Type": "application/json",
+            },
+            json=payload,
+        )
+        response.raise_for_status()
+        data = response.json()
+
+        choice = data["choices"][0]
+        message = choice.get("message", {})
+        blocks = []
+        for idx, tc in enumerate(message.get("tool_calls") or []):
+            fn = tc.get("function", {})
+            raw_args = fn.get("arguments") or "{}"
+            try:
+                parsed_args = json.loads(raw_args) if isinstance(raw_args, str) else raw_args
+            except json.JSONDecodeError:
+                parsed_args = {}
+            blocks.append(
+                SimpleNamespace(
+                    type="tool_use",
+                    id=tc.get("id") or f"call_{idx}",
+                    name=fn.get("name", ""),
+                    input=parsed_args,
+                )
+            )
+        if not blocks and message.get("content"):
+            blocks.append(SimpleNamespace(type="text", text=message["content"]))
+
+        raw_usage = data.get("usage") or {}
+        finish_reason = choice.get("finish_reason")
+        stop_reason = "max_tokens" if finish_reason == "length" else "tool_use"
+        return SimpleNamespace(
+            content=blocks,
+            stop_reason=stop_reason,
+            usage=SimpleNamespace(
+                input_tokens=int(raw_usage.get("prompt_tokens", 0)),
+                output_tokens=int(raw_usage.get("completion_tokens", 0)),
+            ),
+        )
+
+
+def create_llm_client() -> Any:
+    """Create the default LLM client (Groq by default, or Anthropic if configured)."""
+    if _use_anthropic():
+        return anthropic.Anthropic()
+    return GroqClient()
+
+
 def run_tool_loop(
     *,
     system: str,
@@ -90,9 +266,9 @@ def run_tool_loop(
     max_turns: int = 8,
     max_tokens: int = 4096,
 ) -> tuple[T, dict]:
-    """Run Claude with tools until it calls `submit_result`. Returns (parsed_output, usage)."""
-    client = client or anthropic.Anthropic()
-    model = model or DEFAULT_MODEL
+    """Run the LLM with tools until it calls `submit_result`. Returns (parsed_output, usage)."""
+    client = client or create_llm_client()
+    model = model or get_default_model()
     tools = tools or []
     by_name = {t.name: t for t in tools}
     tool_specs = [t.spec() for t in tools] + [{

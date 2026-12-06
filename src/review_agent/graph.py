@@ -69,7 +69,7 @@ RETRY = RetryPolicy(
     max_attempts=3,
     initial_interval=1.0,
     retry_on=(anthropic.APIConnectionError, anthropic.RateLimitError, anthropic.InternalServerError,
-              AgentLoopError, httpx.TransportError),
+              AgentLoopError, httpx.HTTPStatusError, httpx.TransportError),
 )
 
 PLANNER_SYSTEM = """You are the planning agent in a code review team.

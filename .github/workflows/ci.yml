@@ -31,14 +31,14 @@ jobs:
       - run: docker build -t enicar-mcp-code-reviewer .
 
   eval:
-    # Runs the 30-case evaluation against the real Claude API on every push to main.
-    # Add ANTHROPIC_API_KEY under Settings -> Secrets and variables -> Actions to enable it.
+    # Runs the 30-case evaluation on every push to main when GROQ_API_KEY or ANTHROPIC_API_KEY is set.
     runs-on: ubuntu-latest
     needs: test
     if: github.event_name != 'pull_request'
     env:
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-      REVIEW_MODEL: ${{ vars.REVIEW_MODEL || 'claude-sonnet-5-5' }}
+      REVIEW_MODEL: ${{ vars.REVIEW_MODEL || 'llama-3.3-70b-versatile' }}
       REVIEW_PRICE_PER_MTOK: ${{ vars.REVIEW_PRICE_PER_MTOK }}
     steps:
       - uses: actions/checkout@v4
@@ -48,7 +48,7 @@ jobs:
           cache: pip
       - run: pip install -e .
       - name: Run evals
-        if: env.ANTHROPIC_API_KEY != ''
+        if: env.GROQ_API_KEY != '' || env.ANTHROPIC_API_KEY != ''
         run: |
           ARGS="--model $REVIEW_MODEL"
           if [ -n "${{ inputs.limit }}" ]; then ARGS="$ARGS --limit ${{ inputs.limit }}"; fi
@@ -56,10 +56,10 @@ jobs:
           python -m evals.run_eval $ARGS
           cat evals/results/*.md >> "$GITHUB_STEP_SUMMARY"
       - name: Skip notice
-        if: env.ANTHROPIC_API_KEY == ''
-        run: echo "ANTHROPIC_API_KEY secret not set; skipping evals." >> "$GITHUB_STEP_SUMMARY"
+        if: env.GROQ_API_KEY == '' && env.ANTHROPIC_API_KEY == ''
+        run: echo "No GROQ_API_KEY or ANTHROPIC_API_KEY secret set; skipping evals." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
-        if: env.ANTHROPIC_API_KEY != ''
+        if: env.GROQ_API_KEY != '' || env.ANTHROPIC_API_KEY != ''
         with:
           name: eval-results
           path: evals/results/

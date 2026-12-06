@@ -80,7 +80,7 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--root", help="Local checkout of the repo (needed for --tests and extra file reads)")
     r.add_argument("--tests", action="store_true", help="Run the test suite (untrusted code, use Docker)")
     r.add_argument("--yes", action="store_true", help="Skip the approval prompt and post immediately")
-    r.add_argument("--model", help=f"Claude model (default {DEFAULT_MODEL})")
+    r.add_argument("--model", help=f"LLM model (default {DEFAULT_MODEL})")
     r.add_argument("--db", default="reviews.sqlite", help="Checkpoint database")
     args = parser.parse_args(argv)
 

@@ -13,7 +13,7 @@
 
 # ENICar MCP Code Reviewer
 
-A multi-agent pull request reviewer built on **Claude tool calling**, **LangGraph**, **FastAPI**, and a custom **Model Context Protocol (MCP) server**. It reads a pull request diff, detects bugs and security vulnerabilities, pauses for human approval via LangGraph interrupts, and posts inline review comments to GitHub.
+A multi-agent pull request reviewer built on **Groq / Claude tool calling**, **LangGraph**, **FastAPI**, and a custom **Model Context Protocol (MCP) server**. It reads a pull request diff, detects bugs and security vulnerabilities, pauses for human approval via LangGraph interrupts, and posts inline review comments to GitHub.
 
 It also ships with a **30-case evaluation suite** of PR diffs with seeded bugs so prompt or model changes are measured objectively.
 
@@ -54,7 +54,7 @@ flowchart LR
 |---|---|
 | `src/review_agent/mcp_server.py` | MCP server (Python MCP SDK) exposing `get_pr_diff`, `read_file`, `run_tests`, and `post_review_comment` over stdio or streamable HTTP (`:8765`). |
 | `src/review_agent/graph.py` | LangGraph workflow: `fetch_diff` → `planner` → parallel `security_reviewer` & `test_runner` → `summarizer` → `human_approval` interrupt → `post_review`. |
-| `src/review_agent/llm.py` | Explicit Claude tool-calling loop with schema-validated Pydantic `submit_result` output, automatic invalid-output repair, and per-call token/cost tracking. |
+| `src/review_agent/llm.py` | Explicit tool-calling loop supporting **Groq** (`GROQ_API_KEY`, default `llama-3.3-70b-versatile`) and optional **Anthropic Claude** (`ANTHROPIC_API_KEY`), with Pydantic `submit_result` validation and token/cost tracking. |
 | `src/review_agent/server.py` | FastAPI webhook service verifying `X-Hub-Signature-256`, running background reviews with SQLite LangGraph checkpointing, and exposing admin endpoints (`/reviews`, `/reviews/{id}/decision`). |
 | `src/review_agent/diff.py` | Unified diff parser that prefixes lines with new-file line numbers for accurate inline GitHub comments. |
 | `src/review_agent/workspace.py` | GitHub REST client & local workspace abstraction, separating inline hunk comments from body comments. |
@@ -79,7 +79,7 @@ source .venv/bin/activate
 # .venv\Scripts\activate
 
 pip install -e ".[dev]"
-cp .env.example .env   # Add ANTHROPIC_API_KEY and GITHUB_TOKEN
+cp .env.example .env   # Add GROQ_API_KEY (or optional ANTHROPIC_API_KEY) and GITHUB_TOKEN
 
 pytest -q                                   # Runs unit tests with fake client (no API key needed)
 
