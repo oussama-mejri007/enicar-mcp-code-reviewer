@@ -234,8 +234,21 @@ class GroqClient:
         if response.status_code in (429, 500, 502, 503, 504):
             response.raise_for_status()
         if response.is_error:
+            hint = ""
+            if response.status_code == 404:
+                try:
+                    m_resp = self._http.get(
+                        f"{self.base_url}/models",
+                        headers={"Authorization": f"Bearer {self.api_key}"},
+                    )
+                    if m_resp.is_success:
+                        ids = sorted(m.get("id", "") for m in m_resp.json().get("data", []) if m.get("id"))
+                        if ids:
+                            hint = f"\nAvailable models for your Groq key: {', '.join(ids)}"
+                except Exception:
+                    pass
             raise RuntimeError(
-                f"Groq API error {response.status_code} for model '{model}': {response.text}"
+                f"Groq API error {response.status_code} for model '{model}': {response.text}{hint}"
             )
         data = response.json()
 
