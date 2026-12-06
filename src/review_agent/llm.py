@@ -11,6 +11,7 @@ import json
 import os
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, TypeVar
 
@@ -21,6 +22,25 @@ from pydantic import BaseModel, ValidationError
 DEFAULT_GROQ_BASE_URL = "https://api.groq.com/openai/v1"
 DEFAULT_GROQ_MODEL = "llama-3.3-70b-versatile"
 DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-4-5"
+
+
+def _load_local_env() -> None:
+    """Populate os.environ from a local .env file without overriding existing variables."""
+    env_path = Path.cwd() / ".env"
+    if not env_path.is_file():
+        return
+    for raw_line in env_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        value = value.strip().strip('"').strip("'")
+        if key and value:
+            os.environ.setdefault(key, value)
+
+
+_load_local_env()
 
 SUBMIT_TOOL = "submit_result"
 MAX_TOOL_RESULT_CHARS = 20_000
@@ -211,7 +231,12 @@ class GroqClient:
             },
             json=payload,
         )
-        response.raise_for_status()
+        if response.status_code in (429, 500, 502, 503, 504):
+            response.raise_for_status()
+        if response.is_error:
+            raise RuntimeError(
+                f"Groq API error {response.status_code} for model '{model}': {response.text}"
+            )
         data = response.json()
 
         choice = data["choices"][0]
